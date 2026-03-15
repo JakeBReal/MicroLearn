@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "117984407049",
+    "project_id": "microlearnplus",
+    "storage_bucket": "microlearnplus.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:117984407049:android:2f89c70aa1dc383a3512d8",
+        "android_client_info": {
+          "package_name": "applicationIdcom.microlearn_plus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDaczC3isPRe3f4piHosmvqxMT9hwrx4KQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:117984407049:android:7e597306b083a27d3512d8",
+        "android_client_info": {
+          "package_name": "com.microlearn_plus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDaczC3isPRe3f4piHosmvqxMT9hwrx4KQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
