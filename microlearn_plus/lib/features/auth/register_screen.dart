@@ -1,8 +1,12 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/user_manager.dart';
-import '../onboarding/onboarding_screen.dart';
+import '../../core/app_texts.dart';
+import '../../core/auth_service.dart';
+import '../../core/settings_manager.dart';
+import 'auth_gate.dart';
+import 'login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -17,6 +21,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _passwordController = TextEditingController();
   final TextEditingController _confirmPasswordController =
       TextEditingController();
+
+  final AuthService _authService = AuthService();
 
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
@@ -44,55 +50,80 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _validateName() {
+    final texts = AppTexts(context.read<SettingsManager>().language);
     final name = _nameController.text.trim();
 
     if (name.isEmpty) {
-      _nameError = 'Ingresa tu nombre completo';
+      _nameError = texts.isEnglish
+          ? 'Enter your full name'
+          : 'Ingresa tu nombre completo';
     } else if (name.length < 3) {
-      _nameError = 'El nombre debe tener al menos 3 caracteres';
+      _nameError = texts.isEnglish
+          ? 'Name must have at least 3 characters'
+          : 'El nombre debe tener al menos 3 caracteres';
     } else {
       _nameError = null;
     }
   }
 
   void _validateEmail() {
+    final texts = AppTexts(context.read<SettingsManager>().language);
     final email = _emailController.text.trim();
 
     if (email.isEmpty) {
-      _emailError = 'Ingresa tu correo electrónico';
+      _emailError = texts.isEnglish
+          ? 'Enter your email'
+          : 'Ingresa tu correo electrónico';
     } else if (!_isValidEmail(email)) {
-      _emailError = 'Correo electrónico no válido';
+      _emailError = texts.isEnglish
+          ? 'Invalid email address'
+          : 'Correo electrónico no válido';
     } else {
       _emailError = null;
     }
   }
 
   void _validatePassword() {
+    final texts = AppTexts(context.read<SettingsManager>().language);
     final password = _passwordController.text;
 
     if (password.isEmpty) {
-      _passwordError = 'Ingresa una contraseña';
+      _passwordError = texts.isEnglish
+          ? 'Enter a password'
+          : 'Ingresa una contraseña';
     } else if (password.length < 6) {
-      _passwordError = 'La contraseña debe tener mínimo 6 caracteres';
+      _passwordError = texts.isEnglish
+          ? 'Password must be at least 6 characters'
+          : 'La contraseña debe tener mínimo 6 caracteres';
     } else {
       _passwordError = null;
     }
   }
 
   void _validateConfirmPassword() {
+    final texts = AppTexts(context.read<SettingsManager>().language);
     final confirmPassword = _confirmPasswordController.text;
 
     if (confirmPassword.isEmpty) {
-      _confirmPasswordError = 'Confirma tu contraseña';
+      _confirmPasswordError = texts.isEnglish
+          ? 'Confirm your password'
+          : 'Confirma tu contraseña';
     } else if (confirmPassword != _passwordController.text) {
-      _confirmPasswordError = 'Las contraseñas no coinciden';
+      _confirmPasswordError = texts.isEnglish
+          ? 'Passwords do not match'
+          : 'Las contraseñas no coinciden';
     } else {
       _confirmPasswordError = null;
     }
   }
 
   void _validateTerms() {
-    _termsError = _acceptedTerms ? null : 'Debes aceptar los términos';
+    final texts = AppTexts(context.read<SettingsManager>().language);
+    _termsError = _acceptedTerms
+        ? null
+        : (texts.isEnglish
+              ? 'You must accept the terms'
+              : 'Debes aceptar los términos');
   }
 
   bool _validateForm() {
@@ -120,41 +151,141 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _isLoading = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 900));
+    try {
+      await _authService.registerWithEmail(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
+      _goToAuthGate();
+    } on FirebaseAuthException catch (e) {
+      _showAuthError(e);
+    } catch (_) {
+      _showGenericError();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
 
-    context.read<UserManager>().register(
-      name: _nameController.text.trim(),
-      email: _emailController.text.trim(),
+  Future<void> _signInWithGoogle() async {
+    await _runProvider(() => _authService.signInWithGoogle());
+  }
+
+  Future<void> _signInWithFacebook() async {
+    await _runProvider(() => _authService.signInWithFacebook());
+  }
+
+  Future<void> _signInWithGithub() async {
+    await _runProvider(() => _authService.signInWithGithub());
+  }
+
+  Future<void> _runProvider(Future<UserCredential> Function() action) async {
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await action();
+
+      if (!mounted) return;
+      _goToAuthGate();
+    } on FirebaseAuthException catch (e) {
+      _showAuthError(e);
+    } catch (_) {
+      _showGenericError();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _goToAuthGate() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const AuthGate()),
+      (_) => false,
     );
+  }
 
-    Navigator.pushReplacement(
+  void _showAuthError(FirebaseAuthException e) {
+    final texts = AppTexts(context.read<SettingsManager>().language);
+
+    String message;
+    switch (e.code) {
+      case 'email-already-in-use':
+        message = texts.isEnglish
+            ? 'That email is already in use'
+            : 'Ese correo ya está en uso';
+        break;
+      case 'weak-password':
+        message = texts.isEnglish
+            ? 'Weak password'
+            : 'La contraseña es muy débil';
+        break;
+      case 'invalid-email':
+        message = texts.isEnglish
+            ? 'Invalid email address'
+            : 'Correo electrónico no válido';
+        break;
+      case 'popup-closed-by-user':
+        message = texts.isEnglish
+            ? 'Login popup was closed'
+            : 'La ventana de inicio de sesión fue cerrada';
+        break;
+      case 'account-exists-with-different-credential':
+        message = texts.isEnglish
+            ? 'This email already exists with another login method'
+            : 'Este correo ya existe con otro método de acceso';
+        break;
+      default:
+        message =
+            e.message ??
+            (texts.isEnglish
+                ? 'Authentication error'
+                : 'Error de autenticación');
+    }
+
+    ScaffoldMessenger.of(
       context,
-      MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showGenericError() {
+    final texts = AppTexts(context.read<SettingsManager>().language);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          texts.isEnglish ? 'Unexpected error' : 'Error inesperado',
+        ),
+      ),
     );
   }
 
   void _goToLogin() {
-    Navigator.pop(context);
-  }
-
-  void _showComingSoon(String provider) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Registro con $provider próximamente')),
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final texts = AppTexts(context.watch<SettingsManager>().language);
+
     const Color bgColor = Color(0xFF081B4B);
     const Color cardColor = Color(0xFF1D2A44);
     const Color accentColor = Color(0xFF6C63FF);
     const Color accentColor2 = Color(0xFF8B5CF6);
     const Color textPrimary = Colors.white;
     const Color textSecondary = Color(0xFFB8C1D1);
-    const Color inputColor = Color(0xFF253250);
-    const Color borderColor = Color(0xFF32415F);
     const Color errorColor = Color(0xFFFF6B6B);
 
     return Scaffold(
@@ -230,25 +361,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                       ),
                       const SizedBox(height: 18),
-                      const Text(
-                        'Create Account',
-                        style: TextStyle(
+                      Text(
+                        texts.isEnglish ? 'Create Account' : 'Crear cuenta',
+                        style: const TextStyle(
                           color: textPrimary,
                           fontSize: 34,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'Crea tu cuenta para comenzar a aprender',
+                      Text(
+                        texts.isEnglish
+                            ? 'Create your account to start learning'
+                            : 'Crea tu cuenta para comenzar a aprender',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: textSecondary, fontSize: 15),
+                        style: const TextStyle(
+                          color: textSecondary,
+                          fontSize: 15,
+                        ),
                       ),
                       const SizedBox(height: 30),
-
                       _buildValidatedField(
                         controller: _nameController,
-                        hintText: 'Full name',
+                        hintText: texts.isEnglish
+                            ? 'Full name'
+                            : 'Nombre completo',
                         icon: Icons.person_outline,
                         errorText: _nameError,
                         onChanged: (_) {
@@ -256,10 +393,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         },
                       ),
                       const SizedBox(height: 18),
-
                       _buildValidatedField(
                         controller: _emailController,
-                        hintText: 'Email',
+                        hintText: texts.email,
                         icon: Icons.email_outlined,
                         errorText: _emailError,
                         keyboardType: TextInputType.emailAddress,
@@ -268,10 +404,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         },
                       ),
                       const SizedBox(height: 18),
-
                       _buildValidatedField(
                         controller: _passwordController,
-                        hintText: 'Password',
+                        hintText: texts.isEnglish ? 'Password' : 'Contraseña',
                         icon: Icons.lock_outline,
                         errorText: _passwordError,
                         obscureText: _obscurePassword,
@@ -296,10 +431,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                       ),
                       const SizedBox(height: 18),
-
                       _buildValidatedField(
                         controller: _confirmPasswordController,
-                        hintText: 'Confirm password',
+                        hintText: texts.isEnglish
+                            ? 'Confirm password'
+                            : 'Confirmar contraseña',
                         icon: Icons.lock_reset_outlined,
                         errorText: _confirmPasswordError,
                         obscureText: _obscureConfirmPassword,
@@ -321,9 +457,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 16),
-
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -344,10 +478,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     });
                                   },
                                 ),
-                                const Expanded(
+                                Expanded(
                                   child: Text(
-                                    'Acepto los términos y condiciones',
-                                    style: TextStyle(
+                                    texts.isEnglish
+                                        ? 'I accept the terms and conditions'
+                                        : 'Acepto los términos y condiciones',
+                                    style: const TextStyle(
                                       color: textSecondary,
                                       fontSize: 14,
                                     ),
@@ -356,11 +492,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               ],
                             ),
                             if (_termsError != null)
-                              const Padding(
-                                padding: EdgeInsets.only(left: 12, top: 2),
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: 12,
+                                  top: 2,
+                                ),
                                 child: Text(
-                                  'Debes aceptar los términos',
-                                  style: TextStyle(
+                                  _termsError!,
+                                  style: const TextStyle(
                                     color: errorColor,
                                     fontSize: 12,
                                   ),
@@ -369,9 +508,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ],
                         ),
                       ),
-
                       const SizedBox(height: 24),
-
                       SizedBox(
                         width: double.infinity,
                         child: DecoratedBox(
@@ -412,9 +549,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                       ),
                                     ),
                                   )
-                                : const Text(
-                                    'Create account',
-                                    style: TextStyle(
+                                : Text(
+                                    texts.isEnglish
+                                        ? 'Create account'
+                                        : 'Crear cuenta',
+                                    style: const TextStyle(
                                       fontSize: 17,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -422,9 +561,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 26),
-
                       Row(
                         children: [
                           Expanded(
@@ -433,11 +570,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               thickness: 1,
                             ),
                           ),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 14),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
                             child: Text(
-                              'or sign up with',
-                              style: TextStyle(
+                              texts.isEnglish
+                                  ? 'or sign up with'
+                                  : 'o regístrate con',
+                              style: const TextStyle(
                                 color: textSecondary,
                                 fontSize: 14,
                               ),
@@ -451,46 +590,50 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 22),
-
                       _buildSocialButton(
-                        label: 'Register with Google',
+                        label: texts.isEnglish
+                            ? 'Register with Google'
+                            : 'Registrarse con Google',
                         icon: Icons.g_mobiledata_rounded,
-                        onTap: () => _showComingSoon('Google'),
+                        onTap: _signInWithGoogle,
                       ),
                       const SizedBox(height: 12),
-
                       _buildSocialButton(
-                        label: 'Register with Facebook',
+                        label: texts.isEnglish
+                            ? 'Register with Facebook'
+                            : 'Registrarse con Facebook',
                         icon: Icons.facebook,
-                        onTap: () => _showComingSoon('Facebook'),
+                        onTap: _signInWithFacebook,
                       ),
                       const SizedBox(height: 12),
-
                       _buildSocialButton(
-                        label: 'Register with GitHub',
+                        label: texts.isEnglish
+                            ? 'Register with GitHub'
+                            : 'Registrarse con GitHub',
                         icon: Icons.code,
-                        onTap: () => _showComingSoon('GitHub'),
+                        onTap: _signInWithGithub,
                       ),
-
                       const SizedBox(height: 26),
-
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text(
-                            'Already have an account? ',
-                            style: TextStyle(
+                          Text(
+                            texts.isEnglish
+                                ? 'Already have an account? '
+                                : '¿Ya tienes una cuenta? ',
+                            style: const TextStyle(
                               color: textSecondary,
                               fontSize: 15,
                             ),
                           ),
                           GestureDetector(
                             onTap: _goToLogin,
-                            child: const Text(
-                              'Back to Login',
-                              style: TextStyle(
+                            child: Text(
+                              texts.isEnglish
+                                  ? 'Back to Login'
+                                  : 'Volver al login',
+                              style: const TextStyle(
                                 color: accentColor2,
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
@@ -582,7 +725,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
-        onPressed: onTap,
+        onPressed: _isLoading ? null : onTap,
         icon: Icon(icon, color: Colors.white),
         label: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),

@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,12 +7,14 @@ import 'core/daily_lessons_manager.dart';
 import 'core/progress_manager.dart';
 import 'core/settings_manager.dart';
 import 'core/user_manager.dart';
-import 'features/auth/login_screen.dart';
-import 'features/home/dashboard_screen.dart';
+import 'features/auth/auth_gate.dart';
 import 'features/learn/lesson_detail_screen.dart';
 import 'features/learn/quiz_screen.dart';
+import 'firebase_options.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const MicroLearnApp());
 }
 
@@ -36,8 +39,8 @@ class MicroLearnApp extends StatelessWidget {
           create: (_) => DailyLessonsManager(),
         ),
       ],
-      child: Consumer2<SettingsManager, UserManager>(
-        builder: (context, settings, user, _) {
+      child: Consumer<SettingsManager>(
+        builder: (context, settings, _) {
           return MaterialApp(
             debugShowCheckedModeBanner: false,
             title: 'MicroLearn+',
@@ -47,10 +50,8 @@ class MicroLearnApp extends StatelessWidget {
               useMaterial3: true,
             ),
             themeMode: settings.themeMode,
-            initialRoute: user.isLoggedIn ? '/dashboard' : '/login',
+            home: const AuthGate(),
             routes: {
-              '/login': (context) => const LoginScreen(),
-              '/dashboard': (context) => const DashboardScreen(),
               '/lesson-detail': (context) {
                 final lessonId =
                     ModalRoute.of(context)!.settings.arguments as String;

@@ -6,7 +6,7 @@ import '../../core/app_theme_helper.dart';
 import '../../core/settings_manager.dart';
 import '../../core/topic_helper.dart';
 import '../../core/user_manager.dart';
-import '../auth/login_screen.dart';
+import '../auth/auth_gate.dart';
 import 'edit_profile_screen.dart';
 import 'learning_preferences_screen.dart';
 import 'settings_screen.dart';
@@ -31,7 +31,10 @@ class ProfileScreen extends StatelessWidget {
           ),
           title: Text(
             texts.logout,
-            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: textPrimary,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           content: Text(
             texts.isEnglish
@@ -50,14 +53,18 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(dialogContext);
-                context.read<UserManager>().logout();
 
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (route) => false,
+                await context.read<UserManager>().logout();
+
+                if (!context.mounted) return;
+
+                Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(
+                    builder: (_) => const AuthGate(),
+                  ),
+                  (_) => false,
                 );
               },
               style: ElevatedButton.styleFrom(
@@ -90,7 +97,10 @@ class ProfileScreen extends StatelessWidget {
         centerTitle: true,
         title: Text(
           texts.profileTitle,
-          style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: textPrimary,
+            fontWeight: FontWeight.bold,
+          ),
         ),
         iconTheme: IconThemeData(color: textPrimary),
       ),
@@ -131,7 +141,10 @@ class ProfileScreen extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     user.email,
-                    style: TextStyle(color: textSecondary, fontSize: 14),
+                    style: TextStyle(
+                      color: textSecondary,
+                      fontSize: 14,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   Wrap(
@@ -192,7 +205,9 @@ class ProfileScreen extends StatelessWidget {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const EditProfileScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => const EditProfileScreen(),
+                  ),
                 );
               },
             ),
@@ -224,7 +239,9 @@ class ProfileScreen extends StatelessWidget {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const SettingsScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => const SettingsScreen(),
+                  ),
                 );
               },
             ),
@@ -317,9 +334,15 @@ class ProfileScreen extends StatelessWidget {
         ),
         title: Text(
           title,
-          style: TextStyle(color: textPrimary, fontWeight: FontWeight.w600),
+          style: TextStyle(
+            color: textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
         ),
-        subtitle: Text(subtitle, style: TextStyle(color: textSecondary)),
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(color: textSecondary),
+        ),
         trailing: Icon(Icons.chevron_right, color: textSecondary),
       ),
     );

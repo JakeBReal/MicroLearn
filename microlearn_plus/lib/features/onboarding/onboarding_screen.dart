@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../core/app_texts.dart';
-import '../../core/app_theme_helper.dart';
 import '../../core/settings_manager.dart';
-import '../../core/topic_helper.dart';
 import '../../core/user_manager.dart';
-import '../home/dashboard_screen.dart';
+import '../../core/user_profile_service.dart';
+import '../auth/auth_gate.dart';
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key});
@@ -16,138 +17,160 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  final List<String> _selectedTopics = [];
+  final List<String> _selectedInterests = [];
   String _selectedLevel = 'Básico';
   String _selectedGoal = 'Aprender desde cero';
   int _selectedMinutes = 10;
+  bool _isSaving = false;
 
-  final List<String> _topics = const [
-    'Programación',
-    'Carros',
-    'Medicina',
-    'Idiomas',
+  final List<Map<String, String>> _topics = [
+    {'es': 'Programación', 'en': 'Programming'},
+    {'es': 'IA', 'en': 'AI'},
+    {'es': 'Diseño', 'en': 'Design'},
+    {'es': 'Negocios', 'en': 'Business'},
+    {'es': 'Idiomas', 'en': 'Languages'},
+    {'es': 'Salud', 'en': 'Health'},
+    {'es': 'Carros', 'en': 'Cars'},
+    {'es': 'Finanzas', 'en': 'Finance'},
+    {'es': 'Productividad', 'en': 'Productivity'},
   ];
 
-  final List<int> _minutesOptions = const [5, 10, 15, 20];
+  Future<void> _savePreferences() async {
+  final firebaseUser = FirebaseAuth.instance.currentUser;
 
-  void _toggleTopic(String topic) {
-    setState(() {
-      if (_selectedTopics.contains(topic)) {
-        _selectedTopics.remove(topic);
-      } else {
-        _selectedTopics.add(topic);
-      }
-    });
+  debugPrint('Entró a _savePreferences');
+
+  if (firebaseUser == null) {
+    debugPrint('firebaseUser es null');
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('No se encontró el usuario autenticado'),
+      ),
+    );
+    return;
   }
 
-  void _finishOnboarding() {
-    final texts = AppTexts(context.read<SettingsManager>().language);
+  debugPrint('UID actual: ${firebaseUser.uid}');
 
-    if (_selectedTopics.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            texts.isEnglish
-                ? 'Select at least one topic of interest'
-                : 'Selecciona al menos un tema de interés',
-          ),
-        ),
-      );
-      return;
-    }
+  if (_selectedInterests.isEmpty) {
+    debugPrint('No hay intereses seleccionados');
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Selecciona al menos un tema'),
+      ),
+    );
+    return;
+  }
 
-    context.read<UserManager>().setLearningPreferences(
-      interests: _selectedTopics,
+  setState(() {
+    _isSaving = true;
+  });
+
+  try {
+    debugPrint('Antes de guardar en Firestore');
+
+    await UserProfileService().updateLearningPreferences(
+      uid: firebaseUser.uid,
+      interests: _selectedInterests,
       preferredLevel: _selectedLevel,
       learningGoal: _selectedGoal,
       dailyMinutesGoal: _selectedMinutes,
     );
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (_) => const DashboardScreen()),
-      (route) => false,
+    debugPrint('Después de guardar en Firestore');
+
+    if (!mounted) return;
+
+    context.read<UserManager>().setLearningPreferences(
+      interests: _selectedInterests,
+      preferredLevel: _selectedLevel,
+      learningGoal: _selectedGoal,
+      dailyMinutesGoal: _selectedMinutes,
     );
+
+    debugPrint('Antes de navegar a AuthGate');
+
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const AuthGate()),
+      (_) => false,
+    );
+  } catch (e, st) {
+    debugPrint('ERROR GUARDANDO PREFERENCIAS: $e');
+    debugPrint('$st');
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Error guardando preferencias: $e'),
+      ),
+    );
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isSaving = false;
+      });
+    }
   }
+}
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<SettingsManager>();
     final user = context.watch<UserManager>();
-    final texts = AppTexts(context.watch<SettingsManager>().language);
+    final texts = AppTexts(settings.language);
 
-    final bgColor = AppThemeHelper.scaffoldBg(context);
-    final cardColor = AppThemeHelper.cardBg(context);
-    final textPrimary = AppThemeHelper.textPrimary(context);
-    final textSecondary = AppThemeHelper.textSecondary(context);
+    const Color bgColor = Color(0xFF081B4B);
+    const Color cardColor = Color(0xFF1D2A44);
+    const Color accentColor = Color(0xFF6C63FF);
+    const Color accentColor2 = Color(0xFF8B5CF6);
+    const Color textPrimary = Colors.white;
+    const Color textSecondary = Color(0xFFB8C1D1);
 
-    final levels = texts.isEnglish
-        ? const ['Basic', 'Intermediate', 'Advanced']
-        : const ['Básico', 'Intermedio', 'Avanzado'];
-
-    final goals = texts.isEnglish
-        ? const [
-            'Learn from scratch',
-            'Improve my knowledge',
-            'Prepare for studies or exams',
-            'Learn out of curiosity',
-          ]
-        : const [
-            'Aprender desde cero',
-            'Mejorar mis conocimientos',
-            'Prepararme para estudios o exámenes',
-            'Aprender por curiosidad',
-          ];
+    final levelOptions = ['Básico', 'Intermedio', 'Avanzado'];
+    final goalOptions = [
+      'Aprender desde cero',
+      'Mejorar habilidades',
+      'Aplicarlo al trabajo',
+      'Explorar nuevos temas',
+    ];
+    final minuteOptions = [10, 15, 20, 30, 45, 60];
 
     return Scaffold(
       backgroundColor: bgColor,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
-          child: Center(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
             child: Container(
               width: double.infinity,
-              constraints: const BoxConstraints(maxWidth: 760),
-              padding: const EdgeInsets.all(28),
+              constraints: const BoxConstraints(maxWidth: 860),
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 36),
               decoration: BoxDecoration(
-                color: cardColor,
+                color: cardColor.withOpacity(0.92),
                 borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: Colors.white.withOpacity(0.08)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 78,
-                    height: 78,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [AppThemeHelper.accent, AppThemeHelper.accent2],
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.auto_awesome,
-                      color: Colors.white,
-                      size: 38,
-                    ),
-                  ),
-                  const SizedBox(height: 18),
                   Text(
                     texts.onboardingWelcome(user.name),
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: textPrimary,
-                      fontSize: 28,
+                      fontSize: 30,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
                     texts.onboardingSubtitle,
-                    style: TextStyle(color: textSecondary, fontSize: 14),
+                    style: const TextStyle(color: textSecondary, fontSize: 15),
                   ),
                   const SizedBox(height: 28),
                   Text(
                     texts.interestsQuestion,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: textPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -158,35 +181,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     spacing: 10,
                     runSpacing: 10,
                     children: _topics.map((topic) {
-                      final selected = _selectedTopics.contains(topic);
+                      final label = texts.isEnglish
+                          ? topic['en']!
+                          : topic['es']!;
+                      final selected = _selectedInterests.contains(topic['es']);
 
                       return FilterChip(
+                        label: Text(label),
                         selected: selected,
-                        onSelected: (_) => _toggleTopic(topic),
-                        selectedColor: AppThemeHelper.accent,
-                        backgroundColor:
-                            Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white.withOpacity(0.08)
-                            : Colors.black.withOpacity(0.05),
-                        side: BorderSide(
-                          color: selected
-                              ? AppThemeHelper.accent
-                              : Colors.transparent,
-                        ),
-                        label: Text(
-                          TopicHelper.withEmoji(topic),
-                          style: TextStyle(
-                            color: selected ? Colors.white : textSecondary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                        onSelected: (value) {
+                          setState(() {
+                            if (value) {
+                              if (!_selectedInterests.contains(topic['es'])) {
+                                _selectedInterests.add(topic['es']!);
+                              }
+                            } else {
+                              _selectedInterests.remove(topic['es']);
+                            }
+                          });
+                        },
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
                   Text(
                     texts.levelQuestion,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: textPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -196,56 +216,40 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
-                    children: levels.map((level) {
+                    children: levelOptions.map((level) {
                       final selected = _selectedLevel == level;
+                      final label = texts.isEnglish
+                          ? (level == 'Básico'
+                                ? 'Basic'
+                                : level == 'Intermedio'
+                                ? 'Intermediate'
+                                : 'Advanced')
+                          : level;
+
                       return ChoiceChip(
-                        label: Text(level),
+                        label: Text(label),
                         selected: selected,
                         onSelected: (_) {
                           setState(() {
                             _selectedLevel = level;
                           });
                         },
-                        selectedColor: AppThemeHelper.accent,
-                        backgroundColor:
-                            Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white.withOpacity(0.08)
-                            : Colors.black.withOpacity(0.05),
-                        labelStyle: TextStyle(
-                          color: selected ? Colors.white : textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
                   Text(
                     texts.goalQuestion,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: textPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  ...goals.map((goal) {
-                    final selected = _selectedGoal == goal;
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? AppThemeHelper.accent.withOpacity(0.18)
-                            : (Theme.of(context).brightness == Brightness.dark
-                                  ? Colors.white.withOpacity(0.05)
-                                  : Colors.black.withOpacity(0.03)),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: selected
-                              ? AppThemeHelper.accent
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: RadioListTile<String>(
+                  Column(
+                    children: goalOptions.map((goal) {
+                      return RadioListTile<String>(
                         value: goal,
                         groupValue: _selectedGoal,
                         onChanged: (value) {
@@ -254,15 +258,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             _selectedGoal = value;
                           });
                         },
-                        activeColor: AppThemeHelper.accent,
-                        title: Text(goal, style: TextStyle(color: textPrimary)),
-                      ),
-                    );
-                  }),
-                  const SizedBox(height: 18),
+                        activeColor: accentColor,
+                        title: Text(
+                          texts.isEnglish ? _translateGoal(goal) : goal,
+                          style: const TextStyle(color: textPrimary),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 24),
                   Text(
                     texts.minutesQuestion,
-                    style: TextStyle(
+                    style: const TextStyle(
                       color: textPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -272,8 +279,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   Wrap(
                     spacing: 10,
                     runSpacing: 10,
-                    children: _minutesOptions.map((minutes) {
+                    children: minuteOptions.map((minutes) {
                       final selected = _selectedMinutes == minutes;
+
                       return ChoiceChip(
                         label: Text('$minutes min'),
                         selected: selected,
@@ -282,32 +290,50 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             _selectedMinutes = minutes;
                           });
                         },
-                        selectedColor: AppThemeHelper.accent,
-                        backgroundColor:
-                            Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white.withOpacity(0.08)
-                            : Colors.black.withOpacity(0.05),
-                        labelStyle: TextStyle(
-                          color: selected ? Colors.white : textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
                       );
                     }).toList(),
                   ),
                   const SizedBox(height: 30),
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _finishOnboarding,
-                      icon: const Icon(Icons.arrow_forward_rounded),
-                      label: Text(texts.savePreferencesContinue),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppThemeHelper.accent,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 18),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [accentColor, accentColor2],
                         ),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: ElevatedButton(
+                        onPressed: _isSaving ? null : _savePreferences,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          shadowColor: Colors.transparent,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: Colors.transparent,
+                          disabledForegroundColor: Colors.white70,
+                          padding: const EdgeInsets.symmetric(vertical: 18),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                        child: _isSaving
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
+                                ),
+                              )
+                            : Text(
+                                texts.savePreferencesContinue,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -318,5 +344,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
       ),
     );
+  }
+
+  String _translateGoal(String goal) {
+    switch (goal) {
+      case 'Aprender desde cero':
+        return 'Learn from scratch';
+      case 'Mejorar habilidades':
+        return 'Improve skills';
+      case 'Aplicarlo al trabajo':
+        return 'Apply it to work';
+      case 'Explorar nuevos temas':
+        return 'Explore new topics';
+      default:
+        return goal;
+    }
   }
 }

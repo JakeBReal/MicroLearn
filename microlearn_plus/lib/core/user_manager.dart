@@ -1,8 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 class UserManager extends ChangeNotifier {
+  String _uid = '';
   String _name = 'Usuario';
   String _email = 'usuario@microlearn.com';
+  String _provider = 'local';
   bool _isLoggedIn = false;
 
   List<String> _interests = [];
@@ -11,8 +14,10 @@ class UserManager extends ChangeNotifier {
   int _dailyMinutesGoal = 10;
   bool _onboardingCompleted = false;
 
+  String get uid => _uid;
   String get name => _name;
   String get email => _email;
+  String get provider => _provider;
   bool get isLoggedIn => _isLoggedIn;
 
   List<String> get interests => List.unmodifiable(_interests);
@@ -30,20 +35,39 @@ class UserManager extends ChangeNotifier {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
-  void login({required String email, String? name}) {
-    _email = email.trim();
-    if (name != null && name.trim().isNotEmpty) {
-      _name = name.trim();
-    }
+  void syncFromAuth({
+    required String uid,
+    required String email,
+    required String name,
+    required String provider,
+  }) {
+    _uid = uid;
+    _email = email.trim().isEmpty ? 'usuario@microlearn.com' : email.trim();
+    _name = name.trim().isEmpty ? 'Usuario' : name.trim();
+    _provider = provider;
     _isLoggedIn = true;
     notifyListeners();
   }
 
-  void register({required String name, required String email}) {
-    _name = name.trim();
-    _email = email.trim();
-    _isLoggedIn = true;
-    _onboardingCompleted = false;
+  void syncProfile({
+    required List<String> interests,
+    required String preferredLevel,
+    required String learningGoal,
+    required int dailyMinutesGoal,
+    required bool onboardingCompleted,
+  }) {
+    _interests = interests
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    _preferredLevel = preferredLevel.trim().isEmpty
+        ? 'Básico'
+        : preferredLevel.trim();
+    _learningGoal = learningGoal.trim().isEmpty
+        ? 'Aprender desde cero'
+        : learningGoal.trim();
+    _dailyMinutesGoal = dailyMinutesGoal <= 0 ? 10 : dailyMinutesGoal;
+    _onboardingCompleted = onboardingCompleted;
     notifyListeners();
   }
 
@@ -64,34 +88,6 @@ class UserManager extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateLearningPreferences({
-    List<String>? interests,
-    String? preferredLevel,
-    String? learningGoal,
-    int? dailyMinutesGoal,
-  }) {
-    if (interests != null) {
-      _interests = interests
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-    }
-
-    if (preferredLevel != null && preferredLevel.trim().isNotEmpty) {
-      _preferredLevel = preferredLevel.trim();
-    }
-
-    if (learningGoal != null && learningGoal.trim().isNotEmpty) {
-      _learningGoal = learningGoal.trim();
-    }
-
-    if (dailyMinutesGoal != null && dailyMinutesGoal > 0) {
-      _dailyMinutesGoal = dailyMinutesGoal;
-    }
-
-    notifyListeners();
-  }
-
   void updateProfile({required String name, required String email}) {
     _name = name.trim();
     _email = email.trim();
@@ -105,9 +101,11 @@ class UserManager extends ChangeNotifier {
     );
   }
 
-  void logout() {
+  void clearSession() {
+    _uid = '';
     _name = 'Usuario';
     _email = 'usuario@microlearn.com';
+    _provider = 'local';
     _isLoggedIn = false;
     _interests = [];
     _preferredLevel = 'Básico';
@@ -115,5 +113,10 @@ class UserManager extends ChangeNotifier {
     _dailyMinutesGoal = 10;
     _onboardingCompleted = false;
     notifyListeners();
+  }
+
+  Future<void> logout() async {
+    await FirebaseAuth.instance.signOut();
+    clearSession();
   }
 }

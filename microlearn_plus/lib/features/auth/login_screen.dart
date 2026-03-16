@@ -1,10 +1,11 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/app_texts.dart';
+import '../../core/auth_service.dart';
 import '../../core/settings_manager.dart';
-import '../../core/user_manager.dart';
-import '../home/dashboard_screen.dart';
+import 'auth_gate.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -17,6 +18,8 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+
+  final AuthService _authService = AuthService();
 
   bool _obscurePassword = true;
   bool _isLoading = false;
@@ -88,27 +91,158 @@ class _LoginScreenState extends State<LoginScreen> {
       _isLoading = true;
     });
 
-    await Future.delayed(const Duration(milliseconds: 900));
+    try {
+      await _authService.signInWithEmail(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
+      _goToAuthGate();
+    } on FirebaseAuthException catch (e) {
+      _showAuthError(e);
+    } catch (_) {
+      _showGenericError();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
 
-    context.read<UserManager>().login(email: _emailController.text.trim());
+  Future<void> _forgotPassword() async {
+    final texts = AppTexts(context.read<SettingsManager>().language);
+    final email = _emailController.text.trim();
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const DashboardScreen()),
+    if (!_isValidEmail(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            texts.isEnglish
+                ? 'Enter a valid email first'
+                : 'Primero escribe un correo válido',
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      await _authService.sendPasswordResetEmail(email);
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            texts.isEnglish
+                ? 'Password reset email sent'
+                : 'Correo de recuperación enviado',
+          ),
+        ),
+      );
+    } on FirebaseAuthException catch (e) {
+      _showAuthError(e);
+    } catch (_) {
+      _showGenericError();
+    }
+  }
+
+  Future<void> _signInWithGoogle() async {
+    await _runProvider(() => _authService.signInWithGoogle());
+  }
+
+  Future<void> _signInWithFacebook() async {
+    await _runProvider(() => _authService.signInWithFacebook());
+  }
+
+  Future<void> _signInWithGithub() async {
+    await _runProvider(() => _authService.signInWithGithub());
+  }
+
+  Future<void> _runProvider(Future<UserCredential> Function() action) async {
+    FocusScope.of(context).unfocus();
+
+    setState(() {
+      _isLoading = true;
+    });
+
+    try {
+      await action();
+
+      if (!mounted) return;
+      _goToAuthGate();
+    } on FirebaseAuthException catch (e) {
+      _showAuthError(e);
+    } catch (_) {
+      _showGenericError();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _goToAuthGate() {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const AuthGate()),
+      (_) => false,
     );
   }
 
-  void _showComingSoon(String provider) {
+  void _showAuthError(FirebaseAuthException e) {
+    final texts = AppTexts(context.read<SettingsManager>().language);
+
+    String message;
+    switch (e.code) {
+      case 'user-not-found':
+        message = texts.isEnglish
+            ? 'No user found with that email'
+            : 'No existe un usuario con ese correo';
+        break;
+      case 'wrong-password':
+      case 'invalid-credential':
+        message = texts.isEnglish
+            ? 'Incorrect email or password'
+            : 'Correo o contraseña incorrectos';
+        break;
+      case 'invalid-email':
+        message = texts.isEnglish
+            ? 'Invalid email address'
+            : 'Correo electrónico no válido';
+        break;
+      case 'popup-closed-by-user':
+        message = texts.isEnglish
+            ? 'Login popup was closed'
+            : 'La ventana de inicio de sesión fue cerrada';
+        break;
+      case 'account-exists-with-different-credential':
+        message = texts.isEnglish
+            ? 'This email already exists with another login method'
+            : 'Este correo ya existe con otro método de acceso';
+        break;
+      default:
+        message = e.message ??
+            (texts.isEnglish
+                ? 'Authentication error'
+                : 'Error de autenticación');
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  void _showGenericError() {
     final texts = AppTexts(context.read<SettingsManager>().language);
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          texts.isEnglish
-              ? 'Sign in with $provider coming soon'
-              : 'Inicio de sesión con $provider próximamente',
+          texts.isEnglish ? 'Unexpected error' : 'Error inesperado',
         ),
       ),
     );
@@ -165,7 +299,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   decoration: BoxDecoration(
                     color: cardColor.withOpacity(0.92),
                     borderRadius: BorderRadius.circular(28),
-                    border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(0.08),
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withOpacity(0.22),
@@ -220,7 +356,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       const SizedBox(height: 30),
-
                       _buildValidatedField(
                         controller: _emailController,
                         hintText: texts.email,
@@ -232,7 +367,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         },
                       ),
                       const SizedBox(height: 18),
-
                       _buildValidatedField(
                         controller: _passwordController,
                         hintText: texts.isEnglish ? 'Password' : 'Contraseña',
@@ -256,23 +390,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 12),
-
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  texts.isEnglish
-                                      ? 'Password recovery coming soon'
-                                      : 'Recuperación de contraseña próximamente',
-                                ),
-                              ),
-                            );
-                          },
+                          onPressed: _forgotPassword,
                           child: Text(
                             texts.isEnglish
                                 ? 'Forgot password?'
@@ -284,9 +406,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 8),
-
                       SizedBox(
                         width: double.infinity,
                         child: DecoratedBox(
@@ -322,7 +442,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                     height: 22,
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2.5,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                      valueColor:
+                                          AlwaysStoppedAnimation<Color>(
                                         Colors.white,
                                       ),
                                     ),
@@ -339,9 +460,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 26),
-
                       Row(
                         children: [
                           Expanded(
@@ -370,37 +489,31 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 22),
-
                       _buildSocialButton(
                         label: texts.isEnglish
                             ? 'Sign in with Google'
                             : 'Continuar con Google',
                         icon: Icons.g_mobiledata_rounded,
-                        onTap: () => _showComingSoon('Google'),
+                        onTap: _signInWithGoogle,
                       ),
                       const SizedBox(height: 12),
-
                       _buildSocialButton(
                         label: texts.isEnglish
                             ? 'Continue with Facebook'
                             : 'Continuar con Facebook',
                         icon: Icons.facebook,
-                        onTap: () => _showComingSoon('Facebook'),
+                        onTap: _signInWithFacebook,
                       ),
                       const SizedBox(height: 12),
-
                       _buildSocialButton(
                         label: texts.isEnglish
                             ? 'Continue with GitHub'
                             : 'Continuar con GitHub',
                         icon: Icons.code,
-                        onTap: () => _showComingSoon('GitHub'),
+                        onTap: _signInWithGithub,
                       ),
-
                       const SizedBox(height: 26),
-
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -494,7 +607,10 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.only(left: 12, top: 8),
             child: Text(
               errorText,
-              style: const TextStyle(color: errorColor, fontSize: 12),
+              style: const TextStyle(
+                color: errorColor,
+                fontSize: 12,
+              ),
             ),
           ),
       ],
@@ -509,7 +625,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
-        onPressed: onTap,
+        onPressed: _isLoading ? null : onTap,
         icon: Icon(icon, color: Colors.white),
         label: Padding(
           padding: const EdgeInsets.symmetric(vertical: 14),
@@ -537,7 +653,10 @@ class _LoginScreenState extends State<LoginScreen> {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: color,
+      ),
     );
   }
 }
