@@ -6,6 +6,8 @@ class UserManager extends ChangeNotifier {
   String _name = 'Usuario';
   String _email = 'usuario@microlearn.com';
   String _provider = 'local';
+  String _role = 'user';
+  String _photoUrl = '';
   bool _isLoggedIn = false;
 
   List<String> _interests = [];
@@ -18,7 +20,10 @@ class UserManager extends ChangeNotifier {
   String get name => _name;
   String get email => _email;
   String get provider => _provider;
+  String get role => _role;
+  String get photoUrl => _photoUrl;
   bool get isLoggedIn => _isLoggedIn;
+  bool get isAdmin => _role == 'admin';
 
   List<String> get interests => List.unmodifiable(_interests);
   String get preferredLevel => _preferredLevel;
@@ -27,7 +32,10 @@ class UserManager extends ChangeNotifier {
   bool get onboardingCompleted => _onboardingCompleted;
 
   String get initials {
-    final parts = _name.trim().split(' ').where((e) => e.isNotEmpty).toList();
+    final cleanName = _name.trim();
+    if (cleanName.isEmpty) return 'U';
+
+    final parts = cleanName.split(' ').where((e) => e.isNotEmpty).toList();
 
     if (parts.isEmpty) return 'U';
     if (parts.length == 1) return parts.first[0].toUpperCase();
@@ -40,11 +48,13 @@ class UserManager extends ChangeNotifier {
     required String email,
     required String name,
     required String provider,
+    String photoUrl = '',
   }) {
     _uid = uid;
     _email = email.trim().isEmpty ? 'usuario@microlearn.com' : email.trim();
     _name = name.trim().isEmpty ? 'Usuario' : name.trim();
-    _provider = provider;
+    _provider = provider.trim().isEmpty ? 'local' : provider.trim();
+    _photoUrl = photoUrl.trim();
     _isLoggedIn = true;
     notifyListeners();
   }
@@ -55,19 +65,30 @@ class UserManager extends ChangeNotifier {
     required String learningGoal,
     required int dailyMinutesGoal,
     required bool onboardingCompleted,
+    String role = 'user',
+    String photoUrl = '',
   }) {
     _interests = interests
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
+
     _preferredLevel = preferredLevel.trim().isEmpty
         ? 'Básico'
         : preferredLevel.trim();
+
     _learningGoal = learningGoal.trim().isEmpty
         ? 'Aprender desde cero'
         : learningGoal.trim();
+
     _dailyMinutesGoal = dailyMinutesGoal <= 0 ? 10 : dailyMinutesGoal;
     _onboardingCompleted = onboardingCompleted;
+    _role = role.trim().isEmpty ? 'user' : role.trim();
+
+    if (photoUrl.trim().isNotEmpty) {
+      _photoUrl = photoUrl.trim();
+    }
+
     notifyListeners();
   }
 
@@ -81,16 +102,29 @@ class UserManager extends ChangeNotifier {
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
-    _preferredLevel = preferredLevel.trim();
-    _learningGoal = learningGoal.trim();
-    _dailyMinutesGoal = dailyMinutesGoal;
+
+    _preferredLevel = preferredLevel.trim().isEmpty
+        ? 'Básico'
+        : preferredLevel.trim();
+
+    _learningGoal = learningGoal.trim().isEmpty
+        ? 'Aprender desde cero'
+        : learningGoal.trim();
+
+    _dailyMinutesGoal = dailyMinutesGoal <= 0 ? 10 : dailyMinutesGoal;
     _onboardingCompleted = true;
+
     notifyListeners();
   }
 
   void updateProfile({required String name, required String email}) {
-    _name = name.trim();
-    _email = email.trim();
+    _name = name.trim().isEmpty ? 'Usuario' : name.trim();
+    _email = email.trim().isEmpty ? 'usuario@microlearn.com' : email.trim();
+    notifyListeners();
+  }
+
+  void updatePhoto(String photoUrl) {
+    _photoUrl = photoUrl.trim();
     notifyListeners();
   }
 
@@ -106,6 +140,8 @@ class UserManager extends ChangeNotifier {
     _name = 'Usuario';
     _email = 'usuario@microlearn.com';
     _provider = 'local';
+    _role = 'user';
+    _photoUrl = '';
     _isLoggedIn = false;
     _interests = [];
     _preferredLevel = 'Básico';

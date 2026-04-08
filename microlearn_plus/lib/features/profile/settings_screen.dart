@@ -5,7 +5,6 @@ import '../../core/app_texts.dart';
 import '../../core/app_theme_helper.dart';
 import '../../core/notification_service.dart';
 import '../../core/settings_manager.dart';
-import 'learning_preferences_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -50,19 +49,6 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
-  Future<void> _sendTestNotification(BuildContext context) async {
-    await NotificationService.instance.showInstantNotification(
-      title: 'MicroLearn+',
-      body: 'Esta es una notificación de prueba en tu Android 📱',
-    );
-
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Notificación de prueba enviada')),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsManager>();
@@ -72,6 +58,8 @@ class SettingsScreen extends StatelessWidget {
     final cardColor = AppThemeHelper.cardBg(context);
     final textPrimary = AppThemeHelper.textPrimary(context);
     final textSecondary = AppThemeHelper.textSecondary(context);
+
+    final systemLocale = WidgetsBinding.instance.platformDispatcher.locale;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -137,14 +125,17 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (value) => _handleNotifications(context, value),
             ),
             const SizedBox(height: 12),
-            _buildActionTile(
+            _buildSwitchTile(
               context: context,
-              icon: Icons.notification_important_outlined,
-              title: texts.sendTestNotification,
+              icon: Icons.brightness_auto_outlined,
+              title: texts.isEnglish ? 'Use system theme' : 'Usar tema del sistema',
               subtitle: texts.isEnglish
-                  ? 'Check right now that it reaches your phone'
-                  : 'Comprueba ahora mismo que sí llega al celular',
-              onTap: () => _sendTestNotification(context),
+                  ? 'Follow your phone dark/light mode'
+                  : 'Seguir el modo claro/oscuro del celular',
+              value: settings.useSystemTheme,
+              onChanged: (value) {
+                context.read<SettingsManager>().setUseSystemTheme(value);
+              },
             ),
             const SizedBox(height: 12),
             _buildSwitchTile(
@@ -155,27 +146,14 @@ class SettingsScreen extends StatelessWidget {
                   ? 'Change the visual theme of the whole app'
                   : 'Cambia el tema visual de toda la app',
               value: settings.darkModeEnabled,
-              onChanged: (value) {
-                context.read<SettingsManager>().setDarkMode(value);
-              },
+              onChanged: settings.useSystemTheme
+                  ? (_) {}
+                  : (value) {
+                      context.read<SettingsManager>().setDarkMode(value);
+                    },
             ),
             const SizedBox(height: 12),
-            _buildActionTile(
-              context: context,
-              icon: Icons.school_outlined,
-              title: texts.learningPreferences,
-              subtitle: texts.preferencesLearningSubtitle,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const LearningPreferencesScreen(),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-            _buildLanguageTile(context, settings.language),
+            _buildLanguageTile(context, settings.language, systemLocale),
             const SizedBox(height: 24),
             Text(
               texts.isEnglish ? 'Information' : 'Información',
@@ -207,8 +185,8 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.code,
               title: texts.technologies,
               subtitle: texts.isEnglish
-                  ? 'Flutter, Provider and local notifications'
-                  : 'Flutter, Provider y notificaciones locales',
+                  ? 'Flutter, Provider and Firebase'
+                  : 'Flutter, Provider y Firebase',
             ),
           ],
         ),
@@ -250,39 +228,12 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActionTile({
-    required BuildContext context,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    final cardColor = AppThemeHelper.cardBg(context);
-    final textPrimary = AppThemeHelper.textPrimary(context);
-    final textSecondary = AppThemeHelper.textSecondary(context);
-
-    return Container(
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: ListTile(
-        onTap: onTap,
-        leading: CircleAvatar(
-          backgroundColor: AppThemeHelper.inputBg(context),
-          child: Icon(icon, color: textPrimary),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(color: textPrimary, fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(subtitle, style: TextStyle(color: textSecondary)),
-        trailing: Icon(Icons.chevron_right, color: textSecondary),
-      ),
-    );
-  }
-
-  Widget _buildLanguageTile(BuildContext context, String currentLanguage) {
+  Widget _buildLanguageTile(
+    BuildContext context,
+    String currentLanguage,
+    Locale systemLocale,
+  ) {
+    final settings = context.watch<SettingsManager>();
     final texts = AppTexts(currentLanguage);
     final cardColor = AppThemeHelper.cardBg(context);
     final textPrimary = AppThemeHelper.textPrimary(context);
@@ -290,62 +241,84 @@ class SettingsScreen extends StatelessWidget {
 
     final languages = ['Español', 'English'];
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: AppThemeHelper.inputBg(context),
-            child: Icon(Icons.language, color: textPrimary),
+    return Column(
+      children: [
+        _buildSwitchTile(
+          context: context,
+          icon: Icons.language,
+          title: texts.isEnglish ? 'Use system language' : 'Usar idioma del sistema',
+          subtitle: texts.isEnglish
+              ? 'Follow your phone language'
+              : 'Seguir el idioma del celular',
+          value: settings.useSystemLanguage,
+          onChanged: (value) {
+            context.read<SettingsManager>().setUseSystemLanguage(
+              value,
+              locale: systemLocale,
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          decoration: BoxDecoration(
+            color: cardColor,
+            borderRadius: BorderRadius.circular(18),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  texts.languageText,
-                  style: TextStyle(
-                    color: textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
+          child: Row(
+            children: [
+              CircleAvatar(
+                backgroundColor: AppThemeHelper.inputBg(context),
+                child: Icon(Icons.translate, color: textPrimary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      texts.languageText,
+                      style: TextStyle(
+                        color: textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      texts.isEnglish
+                          ? 'Select the app language'
+                          : 'Selecciona el idioma de la app',
+                      style: TextStyle(color: textSecondary, fontSize: 13),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  texts.isEnglish
-                      ? 'Select the app language'
-                      : 'Selecciona el idioma de la app',
-                  style: TextStyle(color: textSecondary, fontSize: 13),
-                ),
-              ],
-            ),
+              ),
+              DropdownButton<String>(
+                value: currentLanguage,
+                dropdownColor: cardColor,
+                style: TextStyle(color: textPrimary),
+                underline: const SizedBox(),
+                iconEnabledColor: textPrimary,
+                items: languages
+                    .map(
+                      (language) => DropdownMenuItem<String>(
+                        value: language,
+                        child: Text(language),
+                      ),
+                    )
+                    .toList(),
+                onChanged: settings.useSystemLanguage
+                    ? null
+                    : (value) {
+                        if (value != null) {
+                          context.read<SettingsManager>().setLanguage(value);
+                        }
+                      },
+              ),
+            ],
           ),
-          DropdownButton<String>(
-            value: currentLanguage,
-            dropdownColor: cardColor,
-            style: TextStyle(color: textPrimary),
-            underline: const SizedBox(),
-            iconEnabledColor: textPrimary,
-            items: languages
-                .map(
-                  (language) => DropdownMenuItem<String>(
-                    value: language,
-                    child: Text(language),
-                  ),
-                )
-                .toList(),
-            onChanged: (value) {
-              if (value != null) {
-                context.read<SettingsManager>().setLanguage(value);
-              }
-            },
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

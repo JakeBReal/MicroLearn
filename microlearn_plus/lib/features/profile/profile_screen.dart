@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -6,13 +7,78 @@ import '../../core/app_theme_helper.dart';
 import '../../core/settings_manager.dart';
 import '../../core/topic_helper.dart';
 import '../../core/user_manager.dart';
+import '../../core/user_profile_service.dart';
+import '../../services/profile_image_service.dart';
 import '../auth/auth_gate.dart';
 import 'edit_profile_screen.dart';
+import 'help_support_screen.dart';
 import 'learning_preferences_screen.dart';
+import 'security_screen.dart';
 import 'settings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
+
+  Future<void> _changeProfilePhoto(BuildContext context) async {
+    final texts = AppTexts(context.read<SettingsManager>().language);
+    final firebaseUser = FirebaseAuth.instance.currentUser;
+
+    if (firebaseUser == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            texts.isEnglish
+                ? 'No authenticated user found'
+                : 'No se encontró un usuario autenticado',
+          ),
+        ),
+      );
+      return;
+    }
+
+    try {
+      final imageService = ProfileImageService();
+      final pickedFile = await imageService.pickImageFromGallery();
+
+      if (pickedFile == null) return;
+
+      final photoUrl = await imageService.uploadProfileImage(
+        user: firebaseUser,
+        imageFile: pickedFile,
+      );
+
+      await UserProfileService().updatePhotoUrl(
+        uid: firebaseUser.uid,
+        photoUrl: photoUrl,
+      );
+
+      if (!context.mounted) return;
+
+      context.read<UserManager>().updatePhoto(photoUrl);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            texts.isEnglish
+                ? 'Profile photo updated'
+                : 'Foto de perfil actualizada',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            texts.isEnglish
+                ? 'Could not update photo'
+                : 'No se pudo actualizar la foto',
+          ),
+        ),
+      );
+    }
+  }
 
   void _logout(BuildContext context) {
     final texts = AppTexts(context.read<SettingsManager>().language);
@@ -61,9 +127,7 @@ class ProfileScreen extends StatelessWidget {
                 if (!context.mounted) return;
 
                 Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(
-                    builder: (_) => const AuthGate(),
-                  ),
+                  MaterialPageRoute(builder: (_) => const AuthGate()),
                   (_) => false,
                 );
               },
@@ -88,6 +152,11 @@ class ProfileScreen extends StatelessWidget {
     final cardColor = AppThemeHelper.cardBg(context);
     final textPrimary = AppThemeHelper.textPrimary(context);
     final textSecondary = AppThemeHelper.textSecondary(context);
+
+    final displayName = user.name.trim().isEmpty ? 'Usuario' : user.name;
+    final displayEmail = user.email.trim().isEmpty
+        ? 'usuario@microlearn.com'
+        : user.email;
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -117,21 +186,54 @@ class ProfileScreen extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  CircleAvatar(
-                    radius: 42,
-                    backgroundColor: AppThemeHelper.accent,
-                    child: Text(
-                      user.initials,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
+                  Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 46,
+                        backgroundColor: AppThemeHelper.accent,
+                        backgroundImage: user.photoUrl.trim().isNotEmpty
+                            ? NetworkImage(user.photoUrl)
+                            : null,
+                        child: user.photoUrl.trim().isEmpty
+                            ? Text(
+                                user.initials,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              )
+                            : null,
                       ),
-                    ),
+                      Positioned(
+                        right: 0,
+                        bottom: 0,
+                        child: InkWell(
+                          onTap: () => _changeProfilePhoto(context),
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: AppThemeHelper.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: cardColor,
+                                width: 2,
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    user.name,
+                    displayName,
                     style: TextStyle(
                       color: textPrimary,
                       fontSize: 24,
@@ -140,40 +242,41 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    user.email,
+                    displayEmail,
                     style: TextStyle(
                       color: textSecondary,
                       fontSize: 14,
                     ),
                   ),
                   const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: user.interests.map((interest) {
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white.withOpacity(0.08)
-                              : Colors.black.withOpacity(0.05),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          TopicHelper.withEmoji(interest),
-                          style: TextStyle(
-                            color: textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                  if (user.interests.isNotEmpty)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: user.interests.map((interest) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
                           ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? Colors.white.withOpacity(0.08)
+                                : Colors.black.withOpacity(0.05),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            TopicHelper.withEmoji(interest),
+                            style: TextStyle(
+                              color: textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
                     onPressed: () {
@@ -234,8 +337,8 @@ class ProfileScreen extends StatelessWidget {
               icon: Icons.settings_outlined,
               title: texts.settingsTitle,
               subtitle: texts.isEnglish
-                  ? 'Notifications, language and preferences'
-                  : 'Notificaciones, idioma y preferencias',
+                  ? 'Notifications, language and appearance'
+                  : 'Notificaciones, idioma y apariencia',
               onTap: () {
                 Navigator.push(
                   context,
@@ -254,13 +357,10 @@ class ProfileScreen extends StatelessWidget {
                   ? 'Password and account access'
                   : 'Contraseña y acceso de la cuenta',
               onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      texts.isEnglish
-                          ? 'Security coming soon'
-                          : 'Seguridad próximamente',
-                    ),
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const SecurityScreen(),
                   ),
                 );
               },
@@ -274,13 +374,10 @@ class ProfileScreen extends StatelessWidget {
                   ? 'Frequently asked questions and support'
                   : 'Preguntas frecuentes y asistencia',
               onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      texts.isEnglish
-                          ? 'Help & support coming soon'
-                          : 'Ayuda y soporte próximamente',
-                    ),
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const HelpSupportScreen(),
                   ),
                 );
               },

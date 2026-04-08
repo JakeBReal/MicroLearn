@@ -7,6 +7,9 @@ import 'core/daily_lessons_manager.dart';
 import 'core/progress_manager.dart';
 import 'core/settings_manager.dart';
 import 'core/user_manager.dart';
+
+import 'features/admin/admin_dashboard_screen.dart';
+
 import 'features/auth/auth_gate.dart';
 import 'features/learn/lesson_detail_screen.dart';
 import 'features/learn/quiz_screen.dart';
@@ -41,27 +44,48 @@ class MicroLearnApp extends StatelessWidget {
       ],
       child: Consumer<SettingsManager>(
         builder: (context, settings, _) {
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            title: 'MicroLearn+',
-            theme: ThemeData(brightness: Brightness.light, useMaterial3: true),
-            darkTheme: ThemeData(
-              brightness: Brightness.dark,
-              useMaterial3: true,
-            ),
-            themeMode: settings.themeMode,
-            home: const AuthGate(),
-            routes: {
-              '/lesson-detail': (context) {
-                final lessonId =
-                    ModalRoute.of(context)!.settings.arguments as String;
-                return LessonDetailScreen(lessonId: lessonId);
-              },
-              '/quiz': (context) {
-                final lessonId =
-                    ModalRoute.of(context)!.settings.arguments as String;
-                return QuizScreen(lessonId: lessonId);
-              },
+          return Builder(
+            builder: (context) {
+              final locale = WidgetsBinding.instance.platformDispatcher.locale;
+              final brightness =
+                  WidgetsBinding.instance.platformDispatcher.platformBrightness;
+
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (context.mounted) {
+                  context.read<SettingsManager>().applySystemDefaults(
+                    locale,
+                    brightness,
+                  );
+                }
+              });
+
+              return MaterialApp(
+                debugShowCheckedModeBanner: false,
+                title: 'MicroLearn+',
+                theme: ThemeData(
+                  brightness: Brightness.light,
+                  useMaterial3: true,
+                ),
+                darkTheme: ThemeData(
+                  brightness: Brightness.dark,
+                  useMaterial3: true,
+                ),
+                themeMode: settings.themeMode,
+                home: const AuthGate(),
+                routes: {
+                  '/lesson-detail': (context) {
+                    final lessonId =
+                        ModalRoute.of(context)!.settings.arguments as String;
+                    return LessonDetailScreen(lessonId: lessonId);
+                  },
+                  '/quiz': (context) {
+                    final lessonId =
+                        ModalRoute.of(context)!.settings.arguments as String;
+                    return QuizScreen(lessonId: lessonId);
+                  },
+                  '/admin-dashboard': (context) => const AdminDashboardScreen(),
+                },
+              );
             },
           );
         },

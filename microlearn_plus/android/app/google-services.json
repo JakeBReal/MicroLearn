@@ -12,7 +12,12 @@
           "package_name": "applicationIdcom.microlearn_plus"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "117984407049-hoj283k1tkiaqk3h9phn71685tonrdfs.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDaczC3isPRe3f4piHosmvqxMT9hwrx4KQ"
@@ -20,7 +25,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "117984407049-hoj283k1tkiaqk3h9phn71685tonrdfs.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "117984407049-na729qf2nvunv7hqnn99dplgod9epdlg.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.microlearnPlus"
+              }
+            }
+          ]
         }
       }
     },
@@ -31,7 +48,20 @@
           "package_name": "com.microlearn_plus"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "117984407049-vt7t53g2qgjrqqs529ohkcsavvm610g7.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.microlearn_plus",
+            "certificate_hash": "0b9b4fd7a3c2c23d560a49b5b111374e2fa4f67c"
+          }
+        },
+        {
+          "client_id": "117984407049-hoj283k1tkiaqk3h9phn71685tonrdfs.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDaczC3isPRe3f4piHosmvqxMT9hwrx4KQ"
@@ -39,7 +69,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "117984407049-hoj283k1tkiaqk3h9phn71685tonrdfs.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "117984407049-na729qf2nvunv7hqnn99dplgod9epdlg.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.microlearnPlus"
+              }
+            }
+          ]
         }
       }
     }

@@ -15,8 +15,10 @@ class UserProfileService {
 
   String _resolveProvider(User user) {
     if (user.providerData.isNotEmpty) {
-      final provider = user.providerData.first.providerId.trim();
-      if (provider.isNotEmpty) return provider;
+      for (final provider in user.providerData.reversed) {
+        final providerId = provider.providerId.trim();
+        if (providerId.isNotEmpty) return providerId;
+      }
     }
     return 'password';
   }
@@ -28,54 +30,57 @@ class UserProfileService {
 
     final authName = (user.displayName ?? '').trim();
     final authEmail = (user.email ?? '').trim();
+    final authPhotoUrl = (user.photoURL ?? '').trim();
+
+    final existingName = (existingData['name'] ?? '').toString().trim();
+    final existingEmail = (existingData['email'] ?? '').toString().trim();
+    final existingPhotoUrl = (existingData['photoUrl'] ?? '').toString().trim();
+    final existingRole = (existingData['role'] ?? 'user').toString().trim();
 
     final resolvedName = authName.isNotEmpty
         ? authName
-        : _fallbackNameFromEmail(authEmail);
+        : existingName.isNotEmpty
+            ? existingName
+            : _fallbackNameFromEmail(authEmail);
 
-    final dataToSave = <String, dynamic>{
+    final resolvedEmail = authEmail.isNotEmpty ? authEmail : existingEmail;
+
+    final resolvedPhotoUrl = authPhotoUrl.isNotEmpty
+        ? authPhotoUrl
+        : existingPhotoUrl;
+
+    final payload = <String, dynamic>{
       'uid': user.uid,
-      'provider': existingData['provider'] ?? _resolveProvider(user),
-      'interests': existingData['interests'] ?? <String>[],
-      'preferredLevel': existingData['preferredLevel'] ?? 'Básico',
-      'learningGoal': existingData['learningGoal'] ?? 'Aprender desde cero',
-      'dailyMinutesGoal': existingData['dailyMinutesGoal'] ?? 10,
-      'onboardingCompleted': existingData['onboardingCompleted'] ?? false,
+      'name': resolvedName,
+      'email': resolvedEmail,
+      'photoUrl': resolvedPhotoUrl,
+      'provider': _resolveProvider(user),
+      'role': existingRole.isEmpty ? 'user' : existingRole,
+      'interests': List<String>.from(existingData['interests'] ?? const []),
+      'preferredLevel': (existingData['preferredLevel'] ?? 'Básico').toString(),
+      'learningGoal':
+          (existingData['learningGoal'] ?? 'Aprender desde cero').toString(),
+      'dailyMinutesGoal':
+          ((existingData['dailyMinutesGoal'] ?? 10) as num).toInt(),
+      'onboardingCompleted':
+          (existingData['onboardingCompleted'] ?? false) == true,
       'updatedAt': FieldValue.serverTimestamp(),
     };
 
     if (!snapshot.exists) {
-      dataToSave['createdAt'] = FieldValue.serverTimestamp();
-
-      if (resolvedName.isNotEmpty) {
-        dataToSave['name'] = resolvedName;
-      }
-
-      if (authEmail.isNotEmpty) {
-        dataToSave['email'] = authEmail;
-      }
-
-      await docRef.set(dataToSave);
-      return;
+      payload['createdAt'] = FieldValue.serverTimestamp();
     }
 
-    final existingName = (existingData['name'] ?? '').toString().trim();
-    final existingEmail = (existingData['email'] ?? '').toString().trim();
-
-    if (existingName.isEmpty && resolvedName.isNotEmpty) {
-      dataToSave['name'] = resolvedName;
-    }
-
-    if (existingEmail.isEmpty && authEmail.isNotEmpty) {
-      dataToSave['email'] = authEmail;
-    }
-
-    await docRef.set(dataToSave, SetOptions(merge: true));
+    await docRef.set(payload, SetOptions(merge: true));
   }
 
   Future<Map<String, dynamic>?> getUserProfile(String uid) async {
     final snapshot = await _users.doc(uid).get();
     return snapshot.data();
+  }
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>> streamUserProfile(String uid) {
+    return _users.doc(uid).snapshots();
   }
 
   Future<void> updateLearningPreferences({
@@ -87,8 +92,8 @@ class UserProfileService {
   }) async {
     await _users.doc(uid).set({
       'interests': interests,
-      'preferredLevel': preferredLevel,
-      'learningGoal': learningGoal,
+      'preferredLevel': preferredLevel.trim(),
+      'learningGoal': learningGoal.trim(),
       'dailyMinutesGoal': dailyMinutesGoal,
       'onboardingCompleted': true,
       'updatedAt': FieldValue.serverTimestamp(),
@@ -100,19 +105,20 @@ class UserProfileService {
     required String name,
     required String email,
   }) async {
-    final cleanedName = name.trim();
-    final cleanedEmail = email.trim();
+    await _users.doc(uid).set({
+      'name': name.trim(),
+      'email': email.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
 
-    final data = <String, dynamic>{'updatedAt': FieldValue.serverTimestamp()};
-
-    if (cleanedName.isNotEmpty) {
-      data['name'] = cleanedName;
-    }
-
-    if (cleanedEmail.isNotEmpty) {
-      data['email'] = cleanedEmail;
-    }
-
-    await _users.doc(uid).set(data, SetOptions(merge: true));
+  Future<void> updatePhotoUrl({
+    required String uid,
+    required String photoUrl,
+  }) async {
+    await _users.doc(uid).set({
+      'photoUrl': photoUrl.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
   }
 }

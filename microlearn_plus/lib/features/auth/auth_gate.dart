@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/auth_service.dart';
 import '../../core/user_manager.dart';
 import '../../core/user_profile_service.dart';
+import '../admin/admin_home_screen.dart';
 import '../home/dashboard_screen.dart';
 import '../onboarding/onboarding_screen.dart';
 import 'login_screen.dart';
@@ -32,7 +33,7 @@ class AuthGate extends StatelessWidget {
           return const LoginScreen();
         }
 
-        return FutureBuilder<bool>(
+        return FutureBuilder<Map<String, dynamic>>(
           future: _syncUser(context, firebaseUser),
           builder: (context, syncSnapshot) {
             if (syncSnapshot.connectionState == ConnectionState.waiting) {
@@ -41,10 +42,31 @@ class AuthGate extends StatelessWidget {
               );
             }
 
-            final onboardingCompleted = syncSnapshot.data ?? false;
+            if (syncSnapshot.hasError) {
+              return Scaffold(
+                body: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      'Error cargando el perfil del usuario:\n${syncSnapshot.error}',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            final profile = syncSnapshot.data ?? {};
+            final onboardingCompleted =
+                (profile['onboardingCompleted'] ?? false) == true;
+            final role = (profile['role'] ?? 'user').toString().trim();
 
             if (!onboardingCompleted) {
               return const OnboardingScreen();
+            }
+
+            if (role == 'admin') {
+              return const AdminHomeScreen();
             }
 
             return const DashboardScreen();
@@ -54,33 +76,34 @@ class AuthGate extends StatelessWidget {
     );
   }
 
-  Future<bool> _syncUser(BuildContext context, User firebaseUser) async {
+  Future<Map<String, dynamic>> _syncUser(
+    BuildContext context,
+    User firebaseUser,
+  ) async {
     final profileService = UserProfileService();
 
     await profileService.ensureUserProfile(firebaseUser);
     final profile = await profileService.getUserProfile(firebaseUser.uid) ?? {};
 
-    if (!context.mounted) return false;
+    if (!context.mounted) return profile;
 
     final profileName = (profile['name'] ?? '').toString().trim();
     final profileEmail = (profile['email'] ?? '').toString().trim();
+    final profilePhotoUrl = (profile['photoUrl'] ?? '').toString().trim();
+    final profileRole = (profile['role'] ?? 'user').toString().trim();
 
-    final resolvedName = profileName.isNotEmpty
-        ? profileName
-        : ((firebaseUser.displayName ?? '').trim().isNotEmpty
-              ? firebaseUser.displayName!.trim()
-              : ((firebaseUser.email ?? '').contains('@')
-                    ? firebaseUser.email!.split('@').first
-                    : 'Usuario'));
+    final authName = (firebaseUser.displayName ?? '').trim();
+    final authEmail = (firebaseUser.email ?? '').trim();
+    final authPhotoUrl = (firebaseUser.photoURL ?? '').trim();
 
-    final resolvedEmail = profileEmail.isNotEmpty
-        ? profileEmail
-        : ((firebaseUser.email ?? '').trim().isNotEmpty
-              ? firebaseUser.email!.trim()
-              : 'usuario@microlearn.com');
+    final resolvedName = profileName.isNotEmpty ? profileName : authName;
+    final resolvedEmail = profileEmail.isNotEmpty ? profileEmail : authEmail;
+    final resolvedPhotoUrl = profilePhotoUrl.isNotEmpty
+        ? profilePhotoUrl
+        : authPhotoUrl;
 
     final provider = firebaseUser.providerData.isNotEmpty
-        ? firebaseUser.providerData.first.providerId
+        ? firebaseUser.providerData.last.providerId
         : 'password';
 
     context.read<UserManager>().syncFromAuth(
@@ -88,6 +111,7 @@ class AuthGate extends StatelessWidget {
       email: resolvedEmail,
       name: resolvedName,
       provider: provider,
+      photoUrl: resolvedPhotoUrl,
     );
 
     context.read<UserManager>().syncProfile(
@@ -95,10 +119,18 @@ class AuthGate extends StatelessWidget {
       preferredLevel: (profile['preferredLevel'] ?? 'Básico').toString(),
       learningGoal: (profile['learningGoal'] ?? 'Aprender desde cero')
           .toString(),
-      dailyMinutesGoal: (profile['dailyMinutesGoal'] ?? 10) as int,
-      onboardingCompleted: (profile['onboardingCompleted'] ?? false) as bool,
+      dailyMinutesGoal: ((profile['dailyMinutesGoal'] ?? 10) as num).toInt(),
+      onboardingCompleted: (profile['onboardingCompleted'] ?? false) == true,
+      role: profileRole.isEmpty ? 'user' : profileRole,
+      photoUrl: resolvedPhotoUrl,
     );
 
-    return (profile['onboardingCompleted'] ?? false) as bool;
+    return {
+      ...profile,
+      'name': resolvedName,
+      'email': resolvedEmail,
+      'photoUrl': resolvedPhotoUrl,
+      'role': profileRole.isEmpty ? 'user' : profileRole,
+    };
   }
 }

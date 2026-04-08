@@ -1,21 +1,54 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  final GoogleSignIn _googleSignIn = GoogleSignIn(
+    scopes: <String>[
+      'email',
+    ],
+  );
 
   Stream<User?> authStateChanges() => _auth.authStateChanges();
 
   User? get currentUser => _auth.currentUser;
 
+  Future<void> _saveUserToFirestore(User user) async {
+  final userRef = FirebaseFirestore.instance.collection('users').doc(user.uid);
+  final snapshot = await userRef.get();
+
+  if (snapshot.exists) {
+    await userRef.set({
+      'email': user.email ?? '',
+      'name': user.displayName ?? '',
+    }, SetOptions(merge: true));
+  } else {
+    await userRef.set({
+      'email': user.email ?? '',
+      'name': user.displayName ?? '',
+      'role': 'user',
+    }, SetOptions(merge: true));
+  }
+}
+
   Future<UserCredential> signInWithEmail({
     required String email,
     required String password,
-  }) {
-    return _auth.signInWithEmailAndPassword(
+  }) async {
+    final credential = await _auth.signInWithEmailAndPassword(
       email: email.trim(),
       password: password,
     );
+
+    final user = credential.user;
+    if (user != null) {
+      await _saveUserToFirestore(user);
+    }
+
+    return credential;
   }
 
   Future<UserCredential> registerWithEmail({
@@ -33,90 +66,82 @@ class AuthService {
     if (user == null) {
       throw FirebaseAuthException(
         code: 'user-null',
-        message: 'No se pudo crear el usuario correctamente.',
+        message: 'No se pudo crear el usuario.',
       );
     }
 
     await user.updateDisplayName(name.trim());
     await user.reload();
 
+    final updatedUser = _auth.currentUser ?? user;
+    await _saveUserToFirestore(updatedUser);
+
     return credential;
   }
 
   Future<UserCredential> signInWithGoogle() async {
-    if (!kIsWeb) {
+    if (kIsWeb) {
+      final googleProvider = GoogleAuthProvider();
+      final credential = await _auth.signInWithPopup(googleProvider);
+
+      final user = credential.user;
+      if (user != null) {
+        await _saveUserToFirestore(user);
+      }
+
+      return credential;
+    }
+
+    final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+
+    if (googleUser == null) {
       throw FirebaseAuthException(
-        code: 'unsupported-platform',
-        message: 'Google login is configured for web in this project.',
+        code: 'google-sign-in-cancelled',
+        message: 'Inicio de sesión con Google cancelado por el usuario.',
       );
     }
 
-    final provider = GoogleAuthProvider();
-    provider.setCustomParameters({'prompt': 'select_account'});
+    final GoogleSignInAuthentication googleAuth =
+        await googleUser.authentication;
 
-    try {
-      return await _auth.signInWithPopup(provider);
-    } on FirebaseAuthException {
-      rethrow;
-    } catch (_) {
-      throw FirebaseAuthException(
-        code: 'google-sign-in-failed',
-        message: 'Falló el inicio de sesión con Google.',
-      );
+    final credential = GoogleAuthProvider.credential(
+      accessToken: googleAuth.accessToken,
+      idToken: googleAuth.idToken,
+    );
+
+    final userCredential = await _auth.signInWithCredential(credential);
+
+    final user = userCredential.user;
+    if (user != null) {
+      await _saveUserToFirestore(user);
     }
+
+    return userCredential;
+  }
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _auth.sendPasswordResetEmail(email: email.trim());
   }
 
   Future<UserCredential> signInWithFacebook() async {
-    if (!kIsWeb) {
-      throw FirebaseAuthException(
-        code: 'unsupported-platform',
-        message: 'Facebook login is configured for web in this project.',
-      );
-    }
-
-    final provider = FacebookAuthProvider();
-    provider.addScope('email');
-    provider.setCustomParameters({'display': 'popup'});
-
-    try {
-      return await _auth.signInWithPopup(provider);
-    } on FirebaseAuthException {
-      rethrow;
-    } catch (_) {
-      throw FirebaseAuthException(
-        code: 'facebook-sign-in-failed',
-        message: 'Falló el inicio de sesión con Facebook.',
-      );
-    }
+    throw FirebaseAuthException(
+      code: 'not-implemented',
+      message: 'Facebook login aún no implementado.',
+    );
   }
 
   Future<UserCredential> signInWithGithub() async {
+    throw FirebaseAuthException(
+      code: 'not-implemented',
+      message: 'GitHub login aún no implementado.',
+    );
+  }
+
+  Future<void> signOut() async {
+    await _auth.signOut();
+
     if (!kIsWeb) {
-      throw FirebaseAuthException(
-        code: 'unsupported-platform',
-        message: 'GitHub login is configured for web in this project.',
-      );
-    }
-
-    final provider = GithubAuthProvider();
-    provider.addScope('read:user');
-    provider.addScope('user:email');
-
-    try {
-      return await _auth.signInWithPopup(provider);
-    } on FirebaseAuthException {
-      rethrow;
-    } catch (_) {
-      throw FirebaseAuthException(
-        code: 'github-sign-in-failed',
-        message: 'Falló el inicio de sesión con GitHub.',
-      );
+      await _googleSignIn.signOut();
     }
   }
-
-  Future<void> sendPasswordResetEmail(String email) {
-    return _auth.sendPasswordResetEmail(email: email.trim());
-  }
-
-  Future<void> signOut() => _auth.signOut();
 }
